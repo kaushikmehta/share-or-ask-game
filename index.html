@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Share or Ask - Turn-Based Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            box-sizing: border-box;
+        }
+        
+        .card {
+            aspect-ratio: 1/1;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        
+        .card-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1.5rem;
+            padding: 2rem;
+        }
+        
+        @media print {
+            .card-grid {
+                grid-template-columns: repeat(3, 1fr);
+                gap: 0.5rem;
+                padding: 0.5rem;
+            }
+            
+            .no-print {
+                display: none;
+            }
+            
+            .card {
+                margin: 0.25rem;
+            }
+        }
+        
+        .gradient-peach {
+            background: linear-gradient(135deg, #ffeaa7 0%, #fab1a0 100%);
+        }
+        
+        .gradient-mint {
+            background: linear-gradient(135deg, #81ecec 0%, #74b9ff 100%);
+        }
+        
+        .gradient-lavender {
+            background: linear-gradient(135deg, #fd79a8 0%, #fdcb6e 100%);
+        }
+        
+        .gradient-coral {
+            background: linear-gradient(135deg, #ff7675 0%, #fd79a8 100%);
+        }
+        
+        .gradient-sage {
+            background: linear-gradient(135deg, #00b894 0%, #00cec9 100%);
+        }
+        
+        .gradient-sunset {
+            background: linear-gradient(135deg, #e17055 0%, #fdcb6e 100%);
+        }
+        
+        .text-shadow-soft {
+            text-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        }
+
+        .screen {
+            display: none;
+        }
+
+        .screen.active {
+            display: block;
+        }
+
+        .dimmed-prompt {
+            opacity: 0.4;
+            filter: grayscale(50%);
+        }
+
+        .pulse-animation {
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        /* Modal styles */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+            padding: 1rem;
+        }
+
+        .modal-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .modal-content {
+            transform: scale(0.8);
+            transition: transform 0.3s ease;
+            max-width: 600px;
+            width: 100%;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        .modal-overlay.active .modal-content {
+            transform: scale(1);
+        }
+
+        .random-card {
+            aspect-ratio: 1/1;
+        }
+
+        @media (max-width: 640px) {
+            .card-grid {
+                grid-template-columns: 1fr;
+                padding: 1rem;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-orange-50 via-pink-50 to-purple-50">
+    <!-- SETUP SCREEN -->
+    <div id="setup-screen" class="screen active min-h-screen flex items-center justify-center p-4">
+        <div class="bg-white bg-opacity-90 backdrop-blur-lg rounded-3xl shadow-2xl p-8 md:p-12 max-w-md w-full border-4 border-white">
+            <div class="text-center mb-8">
+                <div class="text-7xl mb-6">💬</div>
+                <h1 class="text-5xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent mb-4">Share or Ask</h1>
+                <p class="text-gray-700 text-lg font-medium">Turn-based conversation game</p>
+            </div>
+            
+            <div class="mb-8">
+                <label for="player-count" class="block text-gray-700 font-semibold mb-3 text-lg">Number of Players</label>
+                <input 
+                    type="number" 
+                    id="player-count" 
+                    min="2" 
+                    max="8" 
+                    value="2" 
+                    class="w-full px-6 py-4 text-2xl font-bold text-center border-4 border-purple-300 rounded-2xl focus:outline-none focus:border-purple-500 focus:ring-4 focus:ring-purple-200 transition-all"
+                />
+                <p class="text-gray-500 text-sm mt-2 text-center">Choose between 2-8 players</p>
+            </div>
+            
+            <button 
+                onclick="startGame()" 
+                class="w-full bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white px-8 py-5 rounded-2xl font-bold text-xl transition-all transform hover:scale-105 shadow-xl"
+            >
+                🎮 Start Game
+            </button>
+        </div>
+    </div>
+    <!-- GAME SCREEN -->
+    <div id="game-screen" class="screen min-h-screen flex items-center justify-center p-4">
+        <div class="max-w-2xl w-full">
+            <!-- Header with Turn Info -->
+            <div class="bg-white bg-opacity-90 backdrop-blur-lg rounded-3xl shadow-xl p-6 mb-6 border-4 border-white text-center">
+                <div class="text-sm text-gray-600 font-medium mb-2" id="round-info">Round 1</div>
+                <h2 class="text-4xl md:text-5xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent mb-2 pulse-animation" id="player-turn">Player 1's Turn</h2>
+                <p class="text-gray-600 text-sm">Read your prompt and respond to the group</p>
+            </div>
+
+            <!-- Card Display -->
+            <div id="game-card-container" class="mb-6">
+                <!-- Card will be rendered here -->
+            </div>
+
+            <!-- Control Buttons -->
+            <div class="flex flex-col sm:flex-row gap-3 justify-center">
+                <button 
+                    onclick="nextTurn()" 
+                    class="bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white px-8 py-4 rounded-2xl font-bold text-lg transition-all transform hover:scale-105 shadow-xl flex-1 sm:flex-initial"
+                >
+                    ▶️ Next Turn
+                </button>
+                <button 
+                    onclick="viewAllCards()" 
+                    class="bg-blue-500 hover:bg-blue-600 text-white px-8 py-4 rounded-2xl font-bold text-lg transition-all transform hover:scale-105 shadow-xl flex-1 sm:flex-initial"
+                >
+                    📋 View All Cards
+                </button>
+                <button 
+                    onclick="newGame()" 
+                    class="bg-gray-600 hover:bg-gray-700 text-white px-8 py-4 rounded-2xl font-bold text-lg transition-all transform hover:scale-105 shadow-xl flex-1 sm:flex-initial"
+                >
+                    🔄 New Game
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ALL CARDS REFERENCE SCREEN -->
+    <div id="reference-screen" class="screen min-h-screen p-4">
+        <div class="max-w-7xl mx-auto">
+            <div class="bg-white bg-opacity-90 backdrop-blur-lg rounded-3xl shadow-xl p-6 mb-6 border-4 border-white">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                    <div>
+                        <h2 class="text-3xl font-bold text-gray-800">All Cards Reference</h2>
+                        <p class="text-gray-600">Browse all 20 conversation cards</p>
+                    </div>
+                    <button 
+                        onclick="backToGame()" 
+                        class="bg-purple-600 hover:bg-purple-700 text-white px-6 py-3 rounded-xl font-bold transition-all transform hover:scale-105 shadow-lg"
+                    >
+                        ← Back to Game
+                    </button>
+                </div>
+            </div>
+            <div id="all-cards-container" class="card-grid">
+                <!-- All cards will be rendered here -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Game cards data with dual prompts
+        const gameCards = [
+            {
+                keyword: "Friend",
+                emoji: "👫",
+                gradient: "gradient-peach",
+                share: "Tell about a friend who changed your life...",
+                ask: "What makes someone a true friend to you?"
+            },
+            {
+                keyword: "Family",
+                emoji: "👨‍👩‍👧‍👦",
+                gradient: "gradient-mint",
+                share: "Share a favorite family tradition...",
+                ask: "What's the best advice your family gave you?"
+            },
+            {
+                keyword: "Food",
+                emoji: "🍽️",
+                gradient: "gradient-lavender",
+                share: "Describe a meal that brings back memories...",
+                ask: "What's a dish you could eat every day?"
+            },
+            {
+                keyword: "Travel",
+                emoji: "✈️",
+                gradient: "gradient-coral",
+                share: "Tell about your most unexpected journey...",
+                ask: "Where would you go if money wasn't an issue?"
+            },
+            {
+                keyword: "Money",
+                emoji: "💰",
+                gradient: "gradient-sage",
+                share: "Share your best or worst purchase...",
+                ask: "What would you do with unlimited resources?"
+            },
+            {
+                keyword: "Love",
+                emoji: "💕",
+                gradient: "gradient-sunset",
+                share: "Tell about a moment you felt deeply loved...",
+                ask: "How do you know when you truly love someone?"
+            },
+            {
+                keyword: "Happiness",
+                emoji: "😊",
+                gradient: "gradient-peach",
+                share: "Describe your happiest ordinary day...",
+                ask: "What's your secret to staying positive?"
+            },
+            {
+                keyword: "Job",
+                emoji: "💼",
+                gradient: "gradient-mint",
+                share: "Tell about your dream job as a kid...",
+                ask: "What work would you do for free?"
+            },
+            {
+                keyword: "Dream",
+                emoji: "✨",
+                gradient: "gradient-lavender",
+                share: "Share a dream that felt completely real...",
+                ask: "What's a goal you're still chasing?"
+            },
+            {
+                keyword: "Home",
+                emoji: "🏠",
+                gradient: "gradient-coral",
+                share: "Describe the place that feels most like home...",
+                ask: "What makes a house feel like home to you?"
+            },
+            {
+                keyword: "Gift",
+                emoji: "🎁",
+                gradient: "gradient-sage",
+                share: "Tell about the most meaningful gift you received...",
+                ask: "What's the best gift you've ever given?"
+            },
+            {
+                keyword: "Fear",
+                emoji: "😰",
+                gradient: "gradient-sunset",
+                share: "Share about overcoming something that scared you...",
+                ask: "What fear would you like to conquer?"
+            },
+            {
+                keyword: "Music",
+                emoji: "🎵",
+                gradient: "gradient-peach",
+                share: "Tell about a song that moves you...",
+                ask: "What music takes you back in time?"
+            },
+            {
+                keyword: "Pet",
+                emoji: "🐕",
+                gradient: "gradient-mint",
+                share: "Share a funny pet story...",
+                ask: "What animal would be your perfect companion?"
+            },
+            {
+                keyword: "Memory",
+                emoji: "📸",
+                gradient: "gradient-lavender",
+                share: "Describe your earliest clear memory...",
+                ask: "What memory do you treasure most?"
+            },
+            {
+                keyword: "Mistake",
+                emoji: "🤦‍♀️",
+                gradient: "gradient-coral",
+                share: "Tell about a mistake that taught you something...",
+                ask: "What's the best lesson you learned the hard way?"
+            },
+            {
+                keyword: "Phone",
+                emoji: "📱",
+                gradient: "gradient-sage",
+                share: "Share your most important phone call...",
+                ask: "How has technology changed your relationships?"
+            },
+            {
+                keyword: "Rain",
+                emoji: "🌧️",
+                gradient: "gradient-sunset",
+                share: "Tell about a perfect rainy day...",
+                ask: "What weather matches your mood today?"
+            },
+            {
+                keyword: "Party",
+                emoji: "🎉",
+                gradient: "gradient-peach",
+                share: "Describe your most memorable celebration...",
+                ask: "What's your ideal way to celebrate?"
+            },
+            {
+                keyword: "Secret",
+                emoji: "🤫",
+                gradient: "gradient-mint",
+                share: "Tell about keeping an important secret...",
+                ask: "What's something few people know about you?"
+            }
+        ];
+
+        // Game state
+        let numPlayers = 2;
+        let currentPlayer = 1;
+        let currentRound = 1;
+        let currentCard = null;
+        let currentMode = null; // 'share' or 'ask'
+
+        function startGame() {
+            const playerCountInput = document.getElementById('player-count');
+            numPlayers = parseInt(playerCountInput.value);
+            
+            if (numPlayers < 2 || numPlayers > 8) {
+                alert('Please choose between 2-8 players');
+                return;
+            }
+            
+            currentPlayer = 1;
+            currentRound = 1;
+            
+            showScreen('game-screen');
+            pickRandomCardAndMode();
+        }
+
+        function pickRandomCardAndMode() {
+            // Pick random card
+            const randomIndex = Math.floor(Math.random() * gameCards.length);
+            currentCard = gameCards[randomIndex];
+            
+            // Pick random mode (50/50)
+            currentMode = Math.random() < 0.5 ? 'share' : 'ask';
+            
+            updateGameDisplay();
+        }
+
+        function updateGameDisplay() {
+            // Update turn info
+            document.getElementById('player-turn').textContent = `Player ${currentPlayer}'s Turn`;
+            document.getElementById('round-info').textContent = `Round ${currentRound}`;
+            
+            // Render card with selected mode
+            const container = document.getElementById('game-card-container');
+            container.innerHTML = createGameCard(currentCard, currentMode);
+        }
+
+        function createGameCard(cardData, selectedMode) {
+            const shareSelected = selectedMode === 'share';
+            const askSelected = selectedMode === 'ask';
+            
+            return `
+                <div class="${cardData.gradient} rounded-3xl shadow-2xl flex flex-col items-center justify-center text-center p-8 border-4 border-white relative overflow-hidden">
+                    <!-- Decorative circles -->
+                    <div class="absolute top-4 right-4 w-4 h-4 bg-white bg-opacity-30 rounded-full"></div>
+                    <div class="absolute bottom-4 left-4 w-3 h-3 bg-white bg-opacity-20 rounded-full"></div>
+                    
+                    <!-- Emoji -->
+                    <div class="text-8xl mb-4">${cardData.emoji}</div>
+                    
+                    <!-- Keyword -->
+                    <h2 class="text-5xl font-bold text-white text-shadow-soft mb-8">${cardData.keyword}</h2>
+                    
+                    <!-- Share Prompt -->
+                    <div class="bg-blue-500 bg-opacity-90 rounded-2xl p-6 mb-4 w-full backdrop-blur-sm transition-all ${!shareSelected ? 'dimmed-prompt' : ''}">
+                        <div class="flex items-center justify-center mb-3">
+                            <span class="bg-white text-blue-600 px-3 py-1 rounded-full text-sm font-bold">${shareSelected ? '✓ SHARE (SELECTED)' : 'SHARE'}</span>
+                        </div>
+                        <p class="text-white text-lg font-medium leading-relaxed">${cardData.share}</p>
+                    </div>
+                    
+                    <!-- Ask Prompt -->
+                    <div class="bg-green-500 bg-opacity-90 rounded-2xl p-6 w-full backdrop-blur-sm transition-all ${!askSelected ? 'dimmed-prompt' : ''}">
+                        <div class="flex items-center justify-center mb-3">
+                            <span class="bg-white text-green-600 px-3 py-1 rounded-full text-sm font-bold">${askSelected ? '✓ ASK (SELECTED)' : 'ASK'}</span>
+                        </div>
+                        <p class="text-white text-lg font-medium leading-relaxed">${cardData.ask}</p>
+                    </div>
+                </div>
+            `;
+        }
+
+        function nextTurn() {
+            currentPlayer++;
+            
+            if (currentPlayer > numPlayers) {
+                currentPlayer = 1;
+                currentRound++;
+            }
+            
+            pickRandomCardAndMode();
+        }
+
+        function newGame() {
+            showScreen('setup-screen');
+        }
+
+        function viewAllCards() {
+            const container = document.getElementById('all-cards-container');
+            const cardElements = gameCards.map(card => createReferenceCard(card)).join('');
+            container.innerHTML = cardElements;
+            showScreen('reference-screen');
+        }
+
+        function backToGame() {
+            showScreen('game-screen');
+        }
+
+        function showScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(screen => {
+                screen.classList.remove('active');
+            });
+            document.getElementById(screenId).classList.add('active');
+        }
+
+        function createReferenceCard(cardData) {
+            return `
+                <div class="card ${cardData.gradient} rounded-3xl shadow-xl flex flex-col items-center justify-center text-center p-6 border-4 border-white relative overflow-hidden">
+                    <!-- Decorative circles -->
+                    <div class="absolute top-4 right-4 w-4 h-4 bg-white bg-opacity-30 rounded-full"></div>
+                    <div class="absolute bottom-4 left-4 w-3 h-3 bg-white bg-opacity-20 rounded-full"></div>
+                    
+                    <!-- Emoji -->
+                    <div class="text-6xl mb-4">${cardData.emoji}</div>
+                    
+                    <!-- Keyword -->
+                    <h2 class="text-4xl font-bold text-white text-shadow-soft mb-6">${cardData.keyword}</h2>
+                    
+                    <!-- Share Prompt -->
+                    <div class="bg-blue-500 bg-opacity-90 rounded-2xl p-4 mb-3 w-full backdrop-blur-sm">
+                        <div class="flex items-center justify-center mb-2">
+                            <span class="bg-white text-blue-600 px-2 py-1 rounded-full text-xs font-bold">SHARE</span>
+                        </div>
+                        <p class="text-white text-sm font-medium leading-relaxed">${cardData.share}</p>
+                    </div>
+                    
+                    <!-- Ask Prompt -->
+                    <div class="bg-green-500 bg-opacity-90 rounded-2xl p-4 w-full backdrop-blur-sm">
+                        <div class="flex items-center justify-center mb-2">
+                            <span class="bg-white text-green-600 px-2 py-1 rounded-full text-xs font-bold">ASK</span>
+                        </div>
+                        <p class="text-white text-sm font-medium leading-relaxed">${cardData.ask}</p>
+                    </div>
+                </div>
+            `;
+        }
+
+        // Initialize on load
+        document.addEventListener('DOMContentLoaded', function() {
+            showScreen('setup-screen');
+        });
+    </script>
+</body>
+</html>
